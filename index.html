@@ -151,7 +151,7 @@ pre{background:var(--panel);border-radius:10px;padding:10px;overflow-x:auto;font
 </head>
 <body>
 <header><div class="hin"><div class="brand"><i></i><span>Coach</span></div>
-<nav><button data-act="tab" data-v="today" id="t-today">Workout</button><button data-act="tab" data-v="hist" id="t-hist">History</button><button data-act="tab" data-v="plan" id="t-plan">Plan</button></nav></div></header>
+<nav><button data-act="tab" data-v="today" id="t-today">Workout</button><button data-act="tab" data-v="hist" id="t-hist">History</button><button data-act="tab" data-v="plan" id="t-plan">Plan</button><button data-act="tab" data-v="back" id="t-back">Back</button></nav></div></header>
 <main id="main"></main>
 <div id="modal"></div>
 <div id="toast" role="status"></div>
@@ -371,7 +371,13 @@ function vPlan(){const T=S.settings.timer;
   <h2>How recommendations work</h2><div class="card"><p style="margin:0">Each block starts at about 3 reps in reserve and gets one rep harder each week, ending near failure, then deloads. Weight stays put inside a block while each set gains a rep per week, as in your sheet. If a top set would run past the rep range, the next weight is suggested and reps are re-estimated. Each set can have its own weight; drop sets and weight changes carry into the next session. Set counts carry over from your last session; add or remove sets from Overview during a workout and the next session follows. If reps dip from one week to the next, targets hold. A new block resets each lift to 3 RIR, heavier when your last block earned it.</p></div>
   <h2>Data</h2><div class="card"><p class="muted" style="margin-top:0">${db?syncTxt:'Saved in this browser on this device. Export a backup now and then; Import moves your log to another phone or browser.'}</p>
   <div class="row">${db?'':'<button class="btn ink" data-act="export">Export backup</button><label class="btn" for="imp" style="display:inline-flex;align-items:center">Import backup</label><input type="file" id="imp" data-f="imp" accept="application/json,.json" hidden>'}<button class="btn" data-act="resetall">Reset all app data</button></div></div>`}
-function render(){['today','hist','plan'].forEach(v=>$('t-'+v).setAttribute('aria-current',view===v));$('main').innerHTML=view==='today'?vToday():view==='hist'?vHist():vPlan()}
+/* Back care: a reference list of core, glute and hip hinge options. Not logged or tracked. */
+const BACK=[['Core stability',[['Bird dog','3 × 6 per side, 8–10 s hold'],['Side plank (knees, then feet)','3 × 20–30 s per side'],['Front plank','3 × 20–30 s'],['Dead bug','3 × 6–8 per side'],['Pallof press','3 × 10 per side'],['Suitcase carry','3 × 30–40 m per side']]],
+['Glutes',[['Glute bridge','3 × 12–15'],['Single-leg glute bridge','3 × 8–12 per side'],['Hip thrust','3 × 8–12'],['Banded lateral walk','3 × 12–15 steps per side'],['Banded clamshell','3 × 15 per side']]],
+['Hip hinge',[['Cable or band pull-through','3 × 12–15'],['Kettlebell RDL to knees, 3 s lowering','3 × 8–10']]]];
+function vBack(){return`<h2 style="margin-top:8px">Back care</h2><p class="muted" style="margin-top:0">Core work 3–5 days a week. Glutes and hinge 2–3 days a week. Back off if leg symptoms spread or the next morning is stiffer.</p>
+  ${BACK.map(([g,l])=>`<div class="blk"><h3>${g}</h3>${l.map(([n,t])=>`<div class="pv"><span class="nm">${esc(n)}</span><span class="t">${esc(t).replace(/–/g,'–\u2060')}</span></div>`).join('')}</div>`).join('')}`}
+function render(){['today','hist','plan','back'].forEach(v=>$('t-'+v).setAttribute('aria-current',view===v));$('main').innerHTML=view==='today'?vToday():view==='hist'?vHist():view==='back'?vBack():vPlan()}
 /* ---------- modals ---------- */
 function modal(html){$('modal').innerHTML=`<div class="ov" data-act="ovclose"><div class="md" role="dialog" aria-modal="true">${html}</div></div>`}
 const close=()=>{$('modal').innerHTML='';M=null;pending=null};
