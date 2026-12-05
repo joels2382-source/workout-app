@@ -151,7 +151,7 @@ pre{background:var(--panel);border-radius:10px;padding:10px;overflow-x:auto;font
 </head>
 <body>
 <header><div class="hin"><div class="brand"><i></i><span>Coach</span></div>
-<nav><button data-act="tab" data-v="today" id="t-today">Workout</button><button data-act="tab" data-v="hist" id="t-hist">History</button><button data-act="tab" data-v="plan" id="t-plan">Plan</button><button data-act="tab" data-v="back" id="t-back">Back</button></nav></div></header>
+<nav><button data-act="tab" data-v="today" id="t-today">Workout</button><button data-act="tab" data-v="hist" id="t-hist">History</button><button data-act="tab" data-v="plan" id="t-plan">Plan</button></nav></div></header>
 <main id="main"></main>
 <div id="modal"></div>
 <div id="toast" role="status"></div>
@@ -226,11 +226,11 @@ const fw=w=>typeof w==='number'?String(+w.toFixed(2)):(w||'');
 const wsOf=x=>x.ws&&x.ws.length===x.sets.length?x.ws:x.sets.map(()=>x.w);
 const hasW=v=>v!==null&&v!==''&&v!==undefined;
 /* Sheet notation; weight changes inside an exercise are joined with →, e.g. 50:8,8 → 40:10(6) */
-const fmt=x=>{const ws=wsOf(x),segs=[];let c=null;x.sets.forEach((r,j)=>{if(!c||c.w!==ws[j]){c={w:ws[j],r:[]};segs.push(c)}c.r.push(r)});return segs.map(g=>(hasW(g.w)?fw(g.w)+':':'')+g.r.join(',')).join(' → ')+(x.myo&&x.myo.length?'('+x.myo.join(',')+')':'')};
+const fmt=x=>{const ws=wsOf(x),segs=[];let c=null;x.sets.forEach((r,j)=>{if(!c||c.w!==ws[j]){c={w:ws[j],r:[]};segs.push(c)}c.r.push(r)});return segs.map(g=>(hasW(g.w)?fw(g.w)+':':'')+g.r.join(',')).join(' → ')+(x.myo&&x.myo.length?'('+(x.wm&&hasW(x.wm[0])&&x.wm[0]!==ws[ws.length-1]?fw(x.wm[0])+':':'')+x.myo.join(',')+')':'')};
 const mmss=s=>Math.floor(s/60)+':'+String(Math.max(0,s%60)).padStart(2,'0');
 const L=i=>String.fromCharCode(65+i);
 function stepW(e,w,dir){const l=ladder(e);if(typeof w!=='number')return l.length?l[Math.floor(l.length/2)]:w;const n=dir>0?l.find(x=>x>w):[...l].reverse().find(x=>x<w);return n!==undefined?n:Math.max(0,w+dir*(e.equip==='band'?10:2.5))}
-function hist(id){const a=[...(SEEDH[id]||[])];[...SESS].sort((x,y)=>x.date<y.date?-1:1).forEach(s=>s.items.forEach(x=>{if(x.exId===id)a.push({src:new Date(s.date).toLocaleDateString(undefined,{month:'short',day:'numeric'})+' · '+s.dayName,meso:s.meso,week:s.week,deload:s.deload,w:x.w,sets:x.sets,myo:x.myo||[],ws:x.ws,dr:x.dr})}));return a}
+function hist(id){const a=[...(SEEDH[id]||[])];[...SESS].sort((x,y)=>x.date<y.date?-1:1).forEach(s=>s.items.forEach(x=>{if(x.exId===id)a.push({src:new Date(s.date).toLocaleDateString(undefined,{month:'short',day:'numeric'})+' · '+s.dayName,meso:s.meso,week:s.week,deload:s.deload,w:x.w,sets:x.sets,myo:x.myo||[],ws:x.ws,dr:x.dr,wm:x.wm})}));return a}
 /* RP-style recommendation: weight held within a block, +1 rep per set each week as RIR falls 3→0;
    set counts carry over from last time (add or remove them during a workout); a fresh block re-estimates load at 3 RIR; deload halves volume. */
 function rec(id,week,sore){
@@ -256,19 +256,30 @@ function rec(id,week,sore){
     if(num&&sets[0]>hi+2){const nw=stepW(e,w,1);if(nw>w){const E=w*(1+(sets[0]+rir)/30),t=Math.max(3,pred(E,nw,rir)),d=t-sets[0];sets=sets.map((r,j)=>ws[j]===w?Math.max(3,r+d):r);ws=ws.map(x=>x===w?nw:x);notes.push(`Moving up to ${fw(nw)} lb: the top set would pass ${hi} reps.`);w=nw}}
   }
   if(dr.some(Boolean))notes.push('Includes drop sets from last time.');
-  return{w,sets,myo,ws,dr,note:notes.join(' ')};
+  let wm=null;if(myo.length){const lw=ws[ws.length-1],twoDown=typeof lw==='number'&&e.equip!=='bw'?stepW(e,stepW(e,lw,-1),-1):lw;
+    wm=!fresh&&last.wm&&last.wm.length?myo.map((r,j)=>last.wm[Math.min(j,last.wm.length-1)]):myo.map(()=>fresh?twoDown:lw);
+    if(fresh&&twoDown!==lw)myo=myo.map(()=>Math.max(1,Math.round(sets[sets.length-1]*.6)))}
+  return{w,sets,myo,ws,dr,wm,note:notes.join(' ')};
 }
-function makeItem(id,week,sore){const r=rec(id,week,sore);return{exId:id,w:r.w,sets:r.sets.map((t,j)=>{const o={t,a:'',d:false};if(r.ws&&j>0&&r.ws[j]!==r.w)o.w=r.ws[j];if(r.dr&&r.dr[j])o.drop=true;return o}),myo:r.myo.map(t=>({t,a:'',d:false})),note:r.note,sore:sore||''}}
+function makeItem(id,week,sore){const r=rec(id,week,sore);return{exId:id,w:r.w,sets:r.sets.map((t,j)=>{const o={t,a:'',d:false};if(r.ws&&j>0&&r.ws[j]!==r.w)o.w=r.ws[j];if(r.dr&&r.dr[j])o.drop=true;return o}),myo:r.myo.map((t,j)=>{const o={t,a:'',d:false};if(r.wm&&r.wm[j]!==undefined&&r.wm[j]!==r.w)o.w=r.wm[j];return o}),note:r.note,sore:sore||''}}
 const nextDay=()=>(S.days.find(d=>!S.meso.done[d.id])||S.days[0]).id;
 function newDraft(dayId){const day=S.days.find(d=>d.id===dayId)||S.days[0],wk=S.meso.week,items=[],blocks=[];
   day.blocks.forEach(b=>{if(!b.ex.length)return;blocks.push({type:b.type,items:b.ex.map(id=>{items.push(makeItem(id,wk));return items.length-1})})});
   S.draft={dayId:day.id,meso:S.meso.num,week:wk,deload:isDel(wk),items,blocks,started:false,cur:null,rest:null}}
 const touched=it=>[...it.sets,...it.myo].some(s=>s.d||s.a!=='');
+/* Rebuild the open workout from the plan after a plan edit, keeping each exercise's logged sets and edits. */
+function refreshDraft(dayId){const d=S.draft;if(!d||d.dayId!==dayId)return;const old=d.items.filter(Boolean),started=d.started,rest=d.rest;
+  newDraft(dayId);const nd=S.draft,used=new Set();nd.started=started;nd.rest=rest;
+  nd.items=nd.items.map(it=>{const o=old.find(x=>x.exId===it.exId&&!used.has(x));if(o){used.add(o);return o}return it});
+  old.filter(o=>!used.has(o)&&touched(o)).forEach(o=>{nd.items.push(o);nd.blocks.push({type:'straight',items:[nd.items.length-1]})})}
 /* The order you move through the workout: straight = all sets of one exercise; superset/circuit = one set of each, round by round. */
 function steps(){const d=S.draft,out=[];d.blocks.forEach((b,bi)=>{const its=b.items.filter(i=>d.items[i]);const slots=i=>{const g=[];d.items[i].sets.forEach((s,j)=>{if(s.drop&&g.length)g[g.length-1].push(['sets',j]);else g.push([['sets',j]])});d.items[i].myo.forEach((s,j)=>g.push([['myo',j]]));return g};
   if(b.type==='straight'||its.length<2)its.forEach(i=>{const sl=slots(i);sl.forEach((grp,n)=>grp.forEach(([k,j])=>out.push({bi,i,k,j,round:n+1,rounds:sl.length,type:'straight'})))});
   else{const sl=its.map(slots),R=Math.max(...sl.map(x=>x.length));for(let r=0;r<R;r++)its.forEach((i,x)=>{if(sl[x][r])sl[x][r].forEach(([k,j])=>out.push({bi,i,k,j,round:r+1,rounds:R,type:b.type}))})}});return out}
 const sW=(it,s)=>s&&s.w!==undefined&&s.w!==null?s.w:it.w;
+/* A new myo mini-set: 2 weight steps below the set it follows (25→20, 40→30) and about 40% fewer reps. */
+function myoDefaults(it){const e=exDef(it.exId),prev=it.myo.length?it.myo[it.myo.length-1]:null;if(prev)return{t:prev.t,w:sW(it,prev)};
+  const base=it.sets[it.sets.length-1]||{t:10},bw=sW(it,base);return{t:Math.max(1,Math.round(base.t*.6)),w:typeof bw==='number'?stepW(e,stepW(e,bw,-1),-1):bw}}
 const key=s=>s.i+'|'+s.k+'|'+s.j;
 const slot=s=>S.draft.items[s.i][s.k][s.j];
 function curIdx(st){const d=S.draft;let i=d.cur?st.findIndex(s=>key(s)===d.cur):-1;if(i<0)i=st.findIndex(s=>!slot(s).d);return i}
@@ -357,7 +368,7 @@ function vPlan(){const T=S.settings.timer;
    ${b.ex.map((id,j)=>{const e=exDef(id);return`<div class="pl"><span>${esc(e.name)} <small>${MUS[e.muscle]||''}</small></span><button data-act="pup" data-v="${d.id}" data-b="${bi}" data-j="${j}" aria-label="Move up">↑</button><button data-act="pdn" data-v="${d.id}" data-b="${bi}" data-j="${j}" aria-label="Move down">↓</button><button data-act="prm" data-v="${d.id}" data-b="${bi}" data-j="${j}" aria-label="Remove">✕</button></div>`}).join('')}
    <button class="btn sm ghost" data-act="padd" data-v="${d.id}" data-b="${bi}">+ Add to ${L(bi)}</button></div>`).join('')}
   <button class="btn sm" data-act="padd" data-v="${d.id}" data-b="-1" style="margin-top:10px">+ New block</button></div>`).join('')}
-  <p class="muted">↑ and ↓ at the top or bottom of a block move an exercise into the next block. Changes apply the next time you start that day.</p>
+  <p class="muted">↑ and ↓ at the top or bottom of a block move an exercise into the next block. Changes show on the Workout tab right away; sets you've already logged are kept.</p>
   <h2>Rest timer</h2><div class="card"><label class="row"><input type="checkbox" id="ton" data-f="ton" ${T.on?'checked':''} style="width:22px;height:22px"> Start the timer automatically after each set</label>
   <div class="set"><label for="tset">Between sets and rounds</label><select id="tset" data-f="tset">${secOpts(T.set,[45,60,75,90,120,150,180,240])}</select></div>
   <div class="set"><label for="ttr">Between exercises in a superset or circuit</label><select id="ttr" data-f="ttr">${secOpts(T.trans,[0,10,15,20,30,45,60])}</select></div>
@@ -371,15 +382,9 @@ function vPlan(){const T=S.settings.timer;
   <h2>How recommendations work</h2><div class="card"><p style="margin:0">Each block starts at about 3 reps in reserve and gets one rep harder each week, ending near failure, then deloads. Weight stays put inside a block while each set gains a rep per week, as in your sheet. If a top set would run past the rep range, the next weight is suggested and reps are re-estimated. Each set can have its own weight; drop sets and weight changes carry into the next session. Set counts carry over from your last session; add or remove sets from Overview during a workout and the next session follows. If reps dip from one week to the next, targets hold. A new block resets each lift to 3 RIR, heavier when your last block earned it.</p></div>
   <h2>Data</h2><div class="card"><p class="muted" style="margin-top:0">${db?syncTxt:'Saved in this browser on this device. Export a backup now and then; Import moves your log to another phone or browser.'}</p>
   <div class="row">${db?'':'<button class="btn ink" data-act="export">Export backup</button><label class="btn" for="imp" style="display:inline-flex;align-items:center">Import backup</label><input type="file" id="imp" data-f="imp" accept="application/json,.json" hidden>'}<button class="btn" data-act="resetall">Reset all app data</button></div></div>`}
-/* Back care: a reference list of core, glute and hip hinge options. Not logged or tracked. */
-const BACK=[['Core stability',[['Bird dog','3 × 6 per side, 8–10 s hold'],['Side plank (knees, then feet)','3 × 20–30 s per side'],['Front plank','3 × 20–30 s'],['Dead bug','3 × 6–8 per side'],['Pallof press','3 × 10 per side'],['Suitcase carry','3 × 30–40 m per side']]],
-['Glutes',[['Glute bridge','3 × 12–15'],['Single-leg glute bridge','3 × 8–12 per side'],['Hip thrust','3 × 8–12'],['Banded lateral walk','3 × 12–15 steps per side'],['Banded clamshell','3 × 15 per side']]],
-['Hip hinge',[['Cable or band pull-through','3 × 12–15'],['Kettlebell RDL to knees, 3 s lowering','3 × 8–10']]]];
-function vBack(){return`<h2 style="margin-top:8px">Back care</h2><p class="muted" style="margin-top:0">Core work 3–5 days a week. Glutes and hinge 2–3 days a week. Back off if leg symptoms spread or the next morning is stiffer.</p>
-  ${BACK.map(([g,l])=>`<div class="blk"><h3>${g}</h3>${l.map(([n,t])=>`<div class="pv"><span class="nm">${esc(n)}</span><span class="t">${esc(t).replace(/–/g,'–\u2060')}</span></div>`).join('')}</div>`).join('')}`}
-function render(){['today','hist','plan','back'].forEach(v=>$('t-'+v).setAttribute('aria-current',view===v));$('main').innerHTML=view==='today'?vToday():view==='hist'?vHist():view==='back'?vBack():vPlan()}
+function render(){const y=window.scrollY;['today','hist','plan'].forEach(v=>$('t-'+v).setAttribute('aria-current',view===v));$('main').innerHTML=view==='today'?vToday():view==='hist'?vHist():vPlan();window.scrollTo(0,y)}
 /* ---------- modals ---------- */
-function modal(html){$('modal').innerHTML=`<div class="ov" data-act="ovclose"><div class="md" role="dialog" aria-modal="true">${html}</div></div>`}
+function modal(html,keep){const old=document.querySelector('#modal .md'),y=keep&&old?old.scrollTop:0;$('modal').innerHTML=`<div class="ov" data-act="ovclose"><div class="md" role="dialog" aria-modal="true">${html}</div></div>`;if(y)document.querySelector('#modal .md').scrollTop=y}
 const close=()=>{$('modal').innerHTML='';M=null;pending=null};
 function ask(text,fn,yes){pending=fn;modal(`<h2>${esc(text)}</h2><div class="row"><button class="btn pri" data-act="yes">${esc(yes||'Yes')}</button><button class="btn" data-act="close">Cancel</button></div>`)}
 function overview(){
@@ -387,7 +392,7 @@ function overview(){
   modal(`<div class="row" style="justify-content:space-between"><h2 style="margin:0">Overview</h2><button class="btn" data-act="close">Close</button></div><p class="muted">${goalLine(d)}. Tap a set to jump to it.</p>
   ${d.blocks.map((b,bi)=>{const its=b.items.filter(i=>d.items[i]);if(!its.length)return'';return`<p class="muted" style="margin:14px 0 0;font-weight:600">${L(bi)} · ${BT[its.length<2?'straight':b.type]}</p>`+its.map(i=>{const it=d.items[i];return`<div class="oi"><div class="nm">${esc(exDef(it.exId).name)} <span class="muted">${esc(fw(it.w))}</span></div><div class="sl">${[...it.sets.map((s,j)=>['sets',j,s]),...it.myo.map((s,j)=>['myo',j,s])].map(([k,j,s])=>`<button class="${s.d?'d':''} ${k==='myo'?'m':''} ${ck===i+'|'+k+'|'+j?'c':''}" data-act="jump" data-v="${i}|${k}|${j}" aria-label="${k==='myo'?'Myo':s.drop?'Drop set':'Set'} ${j+1}">${sW(it,s)!==it.w?fw(sW(it,s))+'×':''}${s.d?val(s):s.t}${s.drop?'↓':''}</button>`).join('')}</div>
    <div class="row"><button class="btn sm" data-act="oaddset" data-v="${i}">+ Set</button><button class="btn sm" data-act="oaddmyo" data-v="${i}">+ Myo</button><button class="btn sm" data-act="ormset" data-v="${i}">− Set</button><button class="btn sm" data-act="swap" data-v="${i}">Swap</button><button class="btn sm ghost" data-act="oremove" data-v="${i}">Remove</button></div></div>`}).join('')}).join('')}
-  <div class="row" style="margin-top:16px"><button class="btn" data-act="add">+ Add exercise</button><button class="btn" data-act="reset">Start over</button><button class="btn pri" data-act="finish">Finish &amp; save now</button></div>`)}
+  <div class="row" style="margin-top:16px"><button class="btn" data-act="add">+ Add exercise</button><button class="btn" data-act="reset">Start over</button><button class="btn pri" data-act="finish">Finish &amp; save now</button></div>`,true)}
 function pickModal(mode,i,dayId,b){
   M={mode,i,dayId,b};const cur=mode==='swap'?exDef(S.draft.items[i].exId):null,ex=allEx().sort((a,c)=>a.name.localeCompare(c.name));
   const item=e=>{const h=hist(e.id),l=h[h.length-1];return`<button class="pick" data-act="pick" data-v="${esc(e.id)}"><span>${esc(e.name)}</span><small>${l?esc(fmt(l)):'new'}</small></button>`};
@@ -400,7 +405,7 @@ function pickModal(mode,i,dayId,b){
 function planIdx(dayId,id){const day=S.days.find(x=>x.id===dayId);for(const b of day.blocks){const j=b.ex.indexOf(id);if(j>=0)return[b,j]}return null}
 function applyPick(id){
   const meso=$('sc-meso')&&$('sc-meso').checked,d=S.draft;
-  if(M.mode==='plan'){const day=S.days.find(x=>x.id===M.dayId);if(M.b<0)day.blocks.push({type:'straight',ex:[id]});else day.blocks[M.b].ex.push(id)}
+  if(M.mode==='plan'){const day=S.days.find(x=>x.id===M.dayId);if(M.b<0)day.blocks.push({type:'straight',ex:[id]});else day.blocks[M.b].ex.push(id);refreshDraft(M.dayId)}
   else if(M.mode==='swap'){const old=d.items[M.i].exId;d.items[M.i]=makeItem(id,d.week);if(meso){const p=planIdx(d.dayId,old);if(p)p[0].ex[p[1]]=id}}
   else{d.items.push(makeItem(id,d.week));d.blocks.push({type:'straight',items:[d.items.length-1]});if(meso)S.days.find(x=>x.id===d.dayId).blocks.push({type:'straight',ex:[id]})}
   close();
@@ -411,7 +416,7 @@ function finish(){
   const d=S.draft,items=[],order=[];steps().forEach(s=>{if(!order.includes(s.i))order.push(s.i)});
   order.forEach(i=>{const it=d.items[i];const sets=it.sets.filter(s=>s.d).map(val),myo=it.myo.filter(s=>s.d).map(val);if(!sets.length)return;
     const dn=it.sets.filter(s=>s.d),ws=dn.map(s=>{const v=sW(it,s);return v===''?null:v}),dr=dn.map(s=>!!s.drop),rec={exId:it.exId,name:exDef(it.exId).name,w:ws[0],sets,myo};
-    if(ws.some(v=>v!==ws[0]))rec.ws=ws;if(dr.some(Boolean))rec.dr=dr;
+    if(ws.some(v=>v!==ws[0]))rec.ws=ws;const wm=it.myo.filter(s=>s.d).map(s=>{const v=sW(it,s);return v===''?null:v});if(wm.some(v=>v!==ws[0]))rec.wm=wm;if(dr.some(Boolean))rec.dr=dr;
     items.push(Object.assign(rec,{tgt:{sets:it.sets.map(s=>s.t),myo:it.myo.map(s=>s.t)}}))});
   if(!items.length){close();toast('Log at least one set first');return}
   const day=S.days.find(x=>x.id===d.dayId),s={id:String(Date.now()),date:new Date().toISOString(),dayId:d.dayId,dayName:day?day.name:d.dayId,meso:d.meso,week:d.week,deload:d.deload,items};
@@ -433,7 +438,7 @@ function setW(it,k,j,nw,retarget){const order=[...it.sets.map((s,x)=>['sets',x,s
 function planMove(b,dir){const day=S.days.find(x=>x.id===b.dataset.v),bi=+b.dataset.b,j=+b.dataset.j,bl=day.blocks[bi],k=j+dir;
   if(k>=0&&k<bl.ex.length){[bl.ex[j],bl.ex[k]]=[bl.ex[k],bl.ex[j]]}
   else{const id=bl.ex.splice(j,1)[0],tb=day.blocks[bi+dir];if(tb){dir<0?tb.ex.push(id):tb.ex.unshift(id)}else day.blocks.splice(dir<0?0:day.blocks.length,0,{type:'straight',ex:[id]})}
-  day.blocks=day.blocks.filter(x=>x.ex.length);persist();render()}
+  day.blocks=day.blocks.filter(x=>x.ex.length);refreshDraft(day.id);persist();render()}
 const ACT={
   tab:b=>{view=b.dataset.v;render();window.scrollTo(0,0)},
   day:b=>{newDraft(b.dataset.v);persist();render()},
@@ -461,7 +466,7 @@ const ACT={
   overview:()=>overview(),
   jump:b=>{S.draft.cur=b.dataset.v;close()},
   oaddset:b=>{const it=S.draft.items[+b.dataset.v],l=it.sets[it.sets.length-1];it.sets.push({t:l?Math.max(3,l.t-1):10,a:'',d:false});overview()},
-  oaddmyo:b=>{const it=S.draft.items[+b.dataset.v],l=it.myo[it.myo.length-1];it.myo.push({t:l?l.t:Math.max(3,Math.round(((it.sets[0]||{}).t||10)/2)),a:'',d:false});overview()},
+  oaddmyo:b=>{const it=S.draft.items[+b.dataset.v],m=myoDefaults(it),o={t:m.t,a:'',d:false};if(m.w!==it.w)o.w=m.w;it.myo.push(o);overview()},
   ormset:b=>{const it=S.draft.items[+b.dataset.v];if(it.myo.length)it.myo.pop();else if(it.sets.length>1)it.sets.pop();overview()},
   oremove:b=>{S.draft.items[+b.dataset.v]=null;S.draft.cur=null;overview()},
   swap:b=>pickModal('swap',+b.dataset.v),add:()=>pickModal('add'),
@@ -472,10 +477,10 @@ const ACT={
   finish:()=>finish(),
   setweek:b=>{const k=+b.dataset.v;ask(`Set the current week to ${isDel(k)?'the deload':'week '+k}?`,()=>{S.meso.week=k;S.meso.done={};S.draft=null;close()},'Set week')},
   newmeso:()=>ask(`Start block ${S.meso.num+1} at week 1?`,()=>{S.meso={num:S.meso.num+1,week:1,done:{}};S.draft=null;close()},'Start block'),
-  bup:b=>{const day=S.days.find(x=>x.id===b.dataset.v),i=+b.dataset.b;if(i>0){[day.blocks[i-1],day.blocks[i]]=[day.blocks[i],day.blocks[i-1]]}},
-  bdn:b=>{const day=S.days.find(x=>x.id===b.dataset.v),i=+b.dataset.b;if(i<day.blocks.length-1){[day.blocks[i+1],day.blocks[i]]=[day.blocks[i],day.blocks[i+1]]}},
+  bup:b=>{const day=S.days.find(x=>x.id===b.dataset.v),i=+b.dataset.b;if(i>0){[day.blocks[i-1],day.blocks[i]]=[day.blocks[i],day.blocks[i-1]]}refreshDraft(day.id)},
+  bdn:b=>{const day=S.days.find(x=>x.id===b.dataset.v),i=+b.dataset.b;if(i<day.blocks.length-1){[day.blocks[i+1],day.blocks[i]]=[day.blocks[i],day.blocks[i+1]]}refreshDraft(day.id)},
   pup:b=>planMove(b,-1),pdn:b=>planMove(b,1),
-  prm:b=>{const day=S.days.find(x=>x.id===b.dataset.v);day.blocks[+b.dataset.b].ex.splice(+b.dataset.j,1);day.blocks=day.blocks.filter(x=>x.ex.length)},
+  prm:b=>{const day=S.days.find(x=>x.id===b.dataset.v);day.blocks[+b.dataset.b].ex.splice(+b.dataset.j,1);day.blocks=day.blocks.filter(x=>x.ex.length);refreshDraft(day.id)},
   delsess:b=>ask('Delete this logged workout?',()=>{SESS=SESS.filter(s=>s.id!==b.dataset.v);delSess(b.dataset.v);close()},'Delete'),
   copysess:b=>{const s=SESS.find(x=>x.id===b.dataset.v);if(s)copy(sheetText(s))},
   export:()=>{const txt=JSON.stringify({app:'hypertrophy-coach',v:2,exported:new Date().toISOString(),S,SESS},null,1);
@@ -491,7 +496,7 @@ document.addEventListener('input',e=>{const t=e.target,f=t.dataset&&t.dataset.f;
   else if(f==='dname'){const d=S.days.find(x=>x.id===t.dataset.v);d.name=t.value;persist()}});
 document.addEventListener('change',e=>{const t=e.target,f=t.dataset&&t.dataset.f;if(!f)return;const T=S.settings.timer;
   if(f==='hsel'){histSel=t.value;render()}
-  else if(f==='btype'){S.days.find(x=>x.id===t.dataset.v).blocks[+t.dataset.b].type=t.value;persist();render()}
+  else if(f==='btype'){S.days.find(x=>x.id===t.dataset.v).blocks[+t.dataset.b].type=t.value;refreshDraft(t.dataset.v);persist();render()}
   else if(f==='ton'){T.on=t.checked;persist()}
   else if(f==='tset'){T.set=+t.value;persist()}else if(f==='ttr'){T.trans=+t.value;persist()}else if(f==='tmy'){T.myo=+t.value;persist()}
   else if(f==='acc'){S.settings.acc=+t.value;if(S.meso.week>totalWeeks())S.meso.week=totalWeeks();S.draft=null;persist();render()}
