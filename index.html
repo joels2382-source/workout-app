@@ -379,7 +379,7 @@ function vPlan(){const T=S.settings.timer;
   <div class="row" style="margin-top:10px"><button class="btn ink" data-act="newmeso">Start a new mesocycle</button></div></div>
   <h2>Equipment</h2><div class="card"><label class="muted" for="dbl">Dumbbell weights you own (lb)</label><input class="txt" id="dbl" data-f="dbl" value="${esc(S.settings.db.join(', '))}">
   <label class="muted" for="bdl" style="display:block;margin-top:10px">Band levels</label><input class="txt" id="bdl" data-f="bdl" value="${esc(S.settings.band.join(', '))}"></div>
-  <h2>How recommendations work</h2><div class="card"><p style="margin:0">Each block starts at about 3 reps in reserve and gets one rep harder each week, ending near failure, then deloads. Weight stays put inside a block while each set gains a rep per week, as in your sheet. If a top set would run past the rep range, the next weight is suggested and reps are re-estimated. Each set can have its own weight; drop sets and weight changes carry into the next session. Set counts carry over from your last session; add or remove sets from Overview during a workout and the next session follows. If reps dip from one week to the next, targets hold. A new block resets each lift to 3 RIR, heavier when your last block earned it.</p></div>
+  <h2>How recommendations work</h2><div class="card"><p style="margin:0">Each block starts at about 3 reps in reserve and gets one rep harder each week, ending near failure, then deloads. Weight stays put inside a block while each set gains a rep per week, as in your sheet. If a top set would run past the rep range, the next weight is suggested and reps are re-estimated. Changing a weight yourself leaves the target reps alone. Each set can have its own weight; drop sets and weight changes carry into the next session. Set counts carry over from your last session; add or remove sets from Overview during a workout and the next session follows. If reps dip from one week to the next, targets hold. A new block resets each lift to 3 RIR, heavier when your last block earned it.</p></div>
   <h2>Data</h2><div class="card"><p class="muted" style="margin-top:0">${db?syncTxt:'Saved in this browser on this device. Export a backup now and then; Import moves your log to another phone or browser.'}</p>
   <div class="row">${db?'':'<button class="btn ink" data-act="export">Export backup</button><label class="btn" for="imp" style="display:inline-flex;align-items:center">Import backup</label><input type="file" id="imp" data-f="imp" accept="application/json,.json" hidden>'}<button class="btn" data-act="resetall">Reset all app data</button></div></div>`}
 function render(){const y=window.scrollY;['today','hist','plan'].forEach(v=>$('t-'+v).setAttribute('aria-current',view===v));$('main').innerHTML=view==='today'?vToday():view==='hist'?vHist():vPlan();window.scrollTo(0,y)}
@@ -443,8 +443,8 @@ const ACT={
   tab:b=>{view=b.dataset.v;render();window.scrollTo(0,0)},
   day:b=>{newDraft(b.dataset.v);persist();render()},
   start:()=>{unlock();S.draft.started=true;S.draft.cur=null;persist();render();window.scrollTo(0,0)},
-  wup:()=>{const c=cur();if(c)setW(c.it,c.s.k,c.s.j,stepW(exDef(c.it.exId),sW(c.it,c.sl),1),true)},
-  wdn:()=>{const c=cur();if(c)setW(c.it,c.s.k,c.s.j,stepW(exDef(c.it.exId),sW(c.it,c.sl),-1),true)},
+  wup:()=>{const c=cur();if(c)setW(c.it,c.s.k,c.s.j,stepW(exDef(c.it.exId),sW(c.it,c.sl),1),false)},
+  wdn:()=>{const c=cur();if(c)setW(c.it,c.s.k,c.s.j,stepW(exDef(c.it.exId),sW(c.it,c.sl),-1),false)},
   drop:()=>{const c=cur();if(!c||c.s.k!=='sets')return;const e=exDef(c.it.exId),w=sW(c.it,c.sl);if(typeof w!=='number')return;
     let at=c.s.j+1;while(c.it.sets[at]&&c.it.sets[at].drop)at++;const base=sW(c.it,c.it.sets[at-1]),lad=ladder(e).filter(x=>x<=base*.8);
     const nw=lad.length?lad[lad.length-1]:stepW(e,base,-1);c.it.sets.splice(at,0,{t:c.it.sets[at-1].t,a:'',d:false,w:nw,drop:true});
