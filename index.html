@@ -208,6 +208,15 @@ SEED.forEach(t=>t.rows.forEach(([name,cells])=>{const id=slug(name);let pw=null;
 const BT={straight:'Straight sets',superset:'Superset',circuit:'Circuit'};
 const pairUp=ex=>{const out=[];for(let i=0;i<ex.length;){if(ex.length-i===1||(out.length===2&&ex.length===7)){out.push({type:'straight',ex:[ex[i]]});i++}else{out.push({type:'superset',ex:[ex[i],ex[i+1]]});i+=2}}return out};
 const DAYS0=[['A','Day 1 · Mon',0,7],['B','Day 2 · Wed',7,14],['C','Day 3 · Fri',14,21]];
+/* 20–25 min mini-cut plan: A = 3 rounds, B = 2 rounds, C = myo-rep circuit. sets = target working sets per exercise. */
+const MINICUT=[
+ [{type:'superset',sets:3,ex:['Mid-incline DB press','Chest-supported row']},{type:'superset',sets:2,ex:['Low chest DB press','Upper back leaning shrugs']},{type:'circuit',ex:['Lat raise','Skull crusher','Lying bicep curl']}],
+ [{type:'superset',sets:3,ex:['Lean forward dips','High incline rows']},{type:'superset',sets:2,ex:['Flat DB fly','Bent over row']},{type:'circuit',ex:['DB shoulder press','Banded tricep push','Banded free curl']}],
+ [{type:'superset',sets:3,ex:['Flat DB press','Stool supported row']},{type:'superset',sets:2,ex:['High incline fly','Bent over shrug']},{type:'circuit',ex:['Vertical row','Tricep overhead ext','Incline DB curl']}]];
+/* Trim or pad a recommendation to the block's target set count. Myo-rep style (1 set + mini-sets) and deload weeks are left alone. */
+function fitSets(it,n,del){if(!n||del||(it.sets.length===1&&it.myo.length))return it;const main=it.sets.filter(x=>!x.drop);if(main.length===n&&main.length===it.sets.length)return it;
+  while(main.length>n)main.pop();while(main.length<n){const l=main[main.length-1];main.push({t:l?Math.max(3,l.t-1):10,a:'',d:false})}
+  it.sets=main;it.note=((it.note?it.note+' ':'')+`Plan: ${n} set${n>1?'s':''}.`);return it}
 function defaultState(){const r=SEED[3].rows;return{v:2,settings:{acc:4,deload:true,db:[5,7.5,10,12.5,15,17.5,20,22.5,25,27.5,30,35,40,45,50,52.5,55,60],band:[30,40,50,70,80],timer:{on:true,set:120,trans:0,myo:10}},days:DAYS0.map(([id,name,a,b])=>({id,name,blocks:pairUp(r.slice(a,b).map(x=>slug(x[0])))})),custom:{},meso:{num:1,week:3,done:{A:true,B:true}},draft:null}}
 function migrate(s){const d=defaultState();s=Object.assign(d,s);s.settings=Object.assign(d.settings,s.settings||{});s.settings.timer=Object.assign({on:true,set:120,trans:0,myo:10},s.settings.timer||{});
   s.days.forEach(x=>{if(!x.blocks){x.blocks=pairUp(x.ex||[]);delete x.ex}});if(s.draft&&!s.draft.blocks)s.draft=null;delete s.fb;s.v=2;return s}
@@ -264,10 +273,11 @@ function rec(id,week,sore){
 function makeItem(id,week,sore){const r=rec(id,week,sore);return{exId:id,w:r.w,sets:r.sets.map((t,j)=>{const o={t,a:'',d:false};if(r.ws&&j>0&&r.ws[j]!==r.w)o.w=r.ws[j];if(r.dr&&r.dr[j])o.drop=true;return o}),myo:r.myo.map((t,j)=>{const o={t,a:'',d:false};if(r.wm&&r.wm[j]!==undefined&&r.wm[j]!==r.w)o.w=r.wm[j];return o}),note:r.note,sore:sore||''}}
 const nextDay=()=>(S.days.find(d=>!S.meso.done[d.id])||S.days[0]).id;
 function newDraft(dayId){const day=S.days.find(d=>d.id===dayId)||S.days[0],wk=S.meso.week,items=[],blocks=[];
-  day.blocks.forEach(b=>{if(!b.ex.length)return;blocks.push({type:b.type,items:b.ex.map(id=>{items.push(makeItem(id,wk));return items.length-1})})});
+  day.blocks.forEach(b=>{if(!b.ex.length)return;blocks.push({type:b.type,items:b.ex.map(id=>{items.push(fitSets(makeItem(id,wk),b.sets,isDel(wk)));return items.length-1})})});
   S.draft={dayId:day.id,meso:S.meso.num,week:wk,deload:isDel(wk),items,blocks,started:false,cur:null,rest:null}}
 const touched=it=>[...it.sets,...it.myo].some(s=>s.d||s.a!=='');
 /* Rebuild the open workout from the plan after a plan edit, keeping each exercise's logged sets and edits. */
+function resyncPlan(){if(S.draft&&!S.draft.started)newDraft(S.draft.dayId);else S.days.forEach(d=>refreshDraft(d.id))}
 function refreshDraft(dayId){const d=S.draft;if(!d||d.dayId!==dayId)return;const old=d.items.filter(Boolean),started=d.started,rest=d.rest;
   newDraft(dayId);const nd=S.draft,used=new Set();nd.started=started;nd.rest=rest;
   nd.items=nd.items.map(it=>{const o=old.find(x=>x.exId===it.exId&&!used.has(x));if(o){used.add(o);return o}return it});
@@ -362,9 +372,11 @@ function vHist(){
   <h2>Logged in this app</h2>${list.length?list.map(s=>`<div class="sess"><div class="row" style="justify-content:space-between"><h3>${esc(new Date(s.date).toLocaleDateString(undefined,{weekday:'short',month:'short',day:'numeric'}))} · ${esc(s.dayName)}</h3><button class="btn sm" data-act="delsess" data-v="${esc(s.id)}">Delete</button></div><p class="muted" style="margin:2px 0 0">Block ${s.meso} · ${s.deload?'deload':'week '+s.week}</p><ul>${s.items.map(x=>`<li>${esc(x.name)}: <b>${esc(fmt(x))}</b></li>`).join('')}</ul><button class="btn sm" data-act="copysess" data-v="${esc(s.id)}">Copy for sheet</button></div>`).join(''):'<p class="muted">Nothing logged here yet. Your sheet history above still drives the recommendations.</p>'}`}
 const secOpts=(cur,list)=>list.map(s=>`<option value="${s}" ${s===cur?'selected':''}>${s?mmss(s):'None'}</option>`).join('');
 function vPlan(){const T=S.settings.timer;
-  return`<h2 style="margin-top:8px">Workout order</h2><p class="muted" style="margin-top:0">Group exercises into blocks. Straight sets finish every set of one exercise before the next. Supersets and circuits go one set of each exercise per round.</p>
+  return`<h2 style="margin-top:8px">Mini-cut plan</h2><div class="card"><p class="muted" style="margin-top:0">20–25 minute sessions: block A 3 rounds, block B 2 rounds, block C a myo-rep circuit, 90 s rest. Your current plan is saved so you can switch back.</p>
+  <div class="row"><button class="btn ink" data-act="loadcut">Load 20-min mini-cut plan</button>${S.prevPlan?'<button class="btn" data-act="restoreplan">Restore previous plan</button>':''}</div></div>
+  <h2>Workout order</h2><p class="muted" style="margin-top:0">Group exercises into blocks. Straight sets finish every set of one exercise before the next. Supersets and circuits go one set of each exercise per round.</p>
   ${S.days.map(d=>`<div class="card"><input class="txt" id="dn-${d.id}" data-f="dname" data-v="${d.id}" value="${esc(d.name)}" aria-label="Day name">
-  ${d.blocks.map((b,bi)=>`<div class="pb ${b.type==='superset'?'ss2':b.type==='circuit'?'ci':''}"><div class="pbh"><b>${L(bi)}</b><select id="bt-${d.id}-${bi}" data-f="btype" data-v="${d.id}" data-b="${bi}" aria-label="Block type">${Object.entries(BT).map(([k,v])=>`<option value="${k}" ${b.type===k?'selected':''}>${v}</option>`).join('')}</select><span style="flex:1"></span><button class="btn sm" data-act="bup" data-v="${d.id}" data-b="${bi}" aria-label="Move block up">↑</button><button class="btn sm" data-act="bdn" data-v="${d.id}" data-b="${bi}" aria-label="Move block down">↓</button></div>
+  ${d.blocks.map((b,bi)=>`<div class="pb ${b.type==='superset'?'ss2':b.type==='circuit'?'ci':''}"><div class="pbh"><b>${L(bi)}</b><select id="bt-${d.id}-${bi}" data-f="btype" data-v="${d.id}" data-b="${bi}" aria-label="Block type">${Object.entries(BT).map(([k,v])=>`<option value="${k}" ${b.type===k?'selected':''}>${v}</option>`).join('')}</select><select id="bs-${d.id}-${bi}" data-f="bsets" data-v="${d.id}" data-b="${bi}" aria-label="Sets per exercise" style="width:auto"><option value="" ${b.sets?'':'selected'}>Sets: auto</option>${[1,2,3,4,5].map(n=>`<option value="${n}" ${b.sets===n?'selected':''}>${n} set${n>1?'s':''}</option>`).join('')}</select><span style="flex:1"></span><button class="btn sm" data-act="bup" data-v="${d.id}" data-b="${bi}" aria-label="Move block up">↑</button><button class="btn sm" data-act="bdn" data-v="${d.id}" data-b="${bi}" aria-label="Move block down">↓</button></div>
    ${b.ex.map((id,j)=>{const e=exDef(id);return`<div class="pl"><span>${esc(e.name)} <small>${MUS[e.muscle]||''}</small></span><button data-act="pup" data-v="${d.id}" data-b="${bi}" data-j="${j}" aria-label="Move up">↑</button><button data-act="pdn" data-v="${d.id}" data-b="${bi}" data-j="${j}" aria-label="Move down">↓</button><button data-act="prm" data-v="${d.id}" data-b="${bi}" data-j="${j}" aria-label="Remove">✕</button></div>`}).join('')}
    <button class="btn sm ghost" data-act="padd" data-v="${d.id}" data-b="${bi}">+ Add to ${L(bi)}</button></div>`).join('')}
   <button class="btn sm" data-act="padd" data-v="${d.id}" data-b="-1" style="margin-top:10px">+ New block</button></div>`).join('')}
@@ -486,6 +498,11 @@ const ACT={
   export:()=>{const txt=JSON.stringify({app:'hypertrophy-coach',v:2,exported:new Date().toISOString(),S,SESS},null,1);
     try{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([txt],{type:'application/json'}));a.download='hypertrophy-coach-backup-'+new Date().toISOString().slice(0,10)+'.json';document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},1000);toast('Backup downloaded')}catch(e){copy(txt)}},
   resetall:()=>ask('Erase everything logged in this app and start over from the sheet history?',()=>{SESS.forEach(s=>delSess(s.id));S=defaultState();SESS=[];close()},'Erase'),
+  loadcut:()=>ask('Replace your Mon/Wed/Fri plan with the 20-min mini-cut plan? Your current plan is saved and can be restored.',()=>{
+    if(!S.prevPlan)S.prevPlan={days:clone(S.days),set:S.settings.timer.set};
+    S.days=MINICUT.map((bl,i)=>({id:DAYS0[i][0],name:(S.days[i]&&S.days[i].name)||DAYS0[i][1],blocks:bl.map(b=>{const o={type:b.type,ex:b.ex.map(slug)};if(b.sets)o.sets=b.sets;return o})}));
+    S.settings.timer.set=90;resyncPlan();close();toast('Mini-cut plan loaded')},'Load plan'),
+  restoreplan:()=>ask('Switch back to the plan you had before the mini cut?',()=>{const p=S.prevPlan;if(p){S.days=p.days;S.settings.timer.set=p.set;delete S.prevPlan;resyncPlan()}close();toast('Previous plan restored')},'Restore'),
   yes:()=>{const f=pending;pending=null;if(f)f();else close()},
   close:()=>close(),
   ovclose:(b,e)=>{if(e.target===b)close()}
@@ -497,6 +514,7 @@ document.addEventListener('input',e=>{const t=e.target,f=t.dataset&&t.dataset.f;
 document.addEventListener('change',e=>{const t=e.target,f=t.dataset&&t.dataset.f;if(!f)return;const T=S.settings.timer;
   if(f==='hsel'){histSel=t.value;render()}
   else if(f==='btype'){S.days.find(x=>x.id===t.dataset.v).blocks[+t.dataset.b].type=t.value;refreshDraft(t.dataset.v);persist();render()}
+  else if(f==='bsets'){const b=S.days.find(x=>x.id===t.dataset.v).blocks[+t.dataset.b];if(t.value)b.sets=+t.value;else delete b.sets;resyncPlan();persist();render()}
   else if(f==='ton'){T.on=t.checked;persist()}
   else if(f==='tset'){T.set=+t.value;persist()}else if(f==='ttr'){T.trans=+t.value;persist()}else if(f==='tmy'){T.myo=+t.value;persist()}
   else if(f==='acc'){S.settings.acc=+t.value;if(S.meso.week>totalWeeks())S.meso.week=totalWeeks();S.draft=null;persist();render()}
